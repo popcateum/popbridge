@@ -52,8 +52,7 @@ const source = () =>
   state.config?.networks.find((n) => n.key === $('source').value);
 const peer = (network) =>
   state.config.networks.find((n) => n.key !== network.key);
-const wallet = () =>
-  state.wallets.find((w) => w.id === state.walletId) ?? state.wallets[0];
+const wallet = () => state.wallets.find((w) => w.id === state.walletId);
 const wrapped = () => $('asset').value === 'wrapped';
 const inputSymbol = () =>
   wrapped() ? source().wrappedSymbol : source().nativeSymbol;
@@ -101,6 +100,7 @@ function currentFingerprint() {
     $('amount').value,
     $('recipient').value,
     $('delivery-mode').value,
+    state.walletId,
     state.account,
     state.chainId,
   ]);
@@ -208,7 +208,12 @@ function renderControls() {
   const mismatch = source() && state.chainId !== source().chainId;
   $('connect').textContent = state.account
     ? short(state.account)
-    : 'OKX 지갑 연결';
+    : state.wallets.length === 1
+      ? wallet().name + ' 연결'
+      : '지갑 연결';
+  $('connect').title = state.account
+    ? wallet().name + ' · ' + state.account
+    : $('connect').textContent;
   $('connect').disabled = state.busy;
   for (const id of [
     'source',
@@ -244,8 +249,15 @@ function renderControls() {
     !state.quote?.needsApproval;
   if (source()) $('approve').textContent = `${inputSymbol()} 사용 승인`;
   $('refresh-all').disabled = state.busy || !state.records.length;
+  for (const button of document.querySelectorAll(
+    '#history button, .lookup button',
+  )) {
+    button.disabled = state.busy;
+  }
 }
-function resetWallet() {
+function resetWallet(message) {
+  walletCleanup();
+  if (state.account) $('recipient').value = '';
   state.account = '';
   state.chainId = null;
   state.balance = null;
@@ -254,41 +266,108 @@ function resetWallet() {
   renderCosts();
   renderControls();
   renderHistory();
-  notify('지갑 계정 또는 네트워크가 변경되었습니다. 다시 연결하세요.', 'info');
+  notify(message, 'info');
 }
-function selectWallet() {
+
+function listenToWallet(raw) {
   walletCleanup();
-  const raw = wallet()?.provider;
-  if (!raw) return;
-  for (const event of ['accountsChanged', 'chainChanged', 'disconnect'])
-    raw.on?.(event, resetWallet);
+  let active = true;
+  const events = {
+    accountsChanged(accounts) {
+      if (
+        !active ||
+        accounts?.[0]?.toLowerCase() === state.account.toLowerCase()
+      )
+        return;
+      resetWallet(
+        '지갑 계정이 변경되었습니다. 다시 연결하고 받는 주소를 확인하세요.',
+      );
+    },
+    chainChanged(chainId) {
+      if (!active) return;
+      const id = Number(chainId);
+      state.chainId = Number.isSafeInteger(id) && id > 0 ? id : null;
+      claimQuotes.clear();
+      invalidate();
+      renderHistory();
+    },
+    disconnect() {
+      if (active)
+        resetWallet('지갑 연결이 끊겼습니다. 사용하실 지갑을 다시 연결하세요.');
+    },
+  };
+  for (const [name, handler] of Object.entries(events)) raw.on?.(name, handler);
   walletCleanup = () => {
-    for (const event of ['accountsChanged', 'chainChanged', 'disconnect'])
-      raw.removeListener?.(event, resetWallet);
+    active = false;
+    for (const [name, handler] of Object.entries(events))
+      raw.removeListener?.(name, handler);
+    walletCleanup = () => {};
   };
 }
-async function connect(request = true) {
+
+async function connect() {
+  const selected = wallet();
   assert(
-    wallet(),
-    'OKX Wallet 확장 프로그램 또는 지갑 dApp 브라우저에서 열어 주세요.',
+    selected,
+    state.wallets.length
+      ? '연결할 지갑을 먼저 선택하세요.'
+      : '이 브라우저에서 EVM 지갑을 찾을 수 없습니다. MetaMask나 OKX Wallet 등 지갑 확장 프로그램이 설치된 브라우저에서 이 주소를 열어 주세요.',
   );
-  Object.assign(state, await connectWallet(wallet().provider, request));
+  const current = await connectWallet(selected.provider);
+  assert(
+    wallet()?.provider === selected.provider,
+    '선택한 지갑이 변경되었습니다. 다시 연결하세요.',
+  );
+  if (state.account && state.account !== current.account) resetWallet('');
+  Object.assign(state, current);
+  listenToWallet(selected.provider);
   if (!$('recipient').value) $('recipient').value = state.account;
   invalidate();
   await loadBalance();
   renderControls();
 }
+
 async function loadBalance() {
   if (!state.config || !state.account) return;
   const n = source(),
-    provider = readProvider(n);
+    provider = readProvider(n),
+    account = state.account,
+    isWrapped = wrapped(),
+    id = state.walletId;
   await verifyDeployment(provider, n, peer(n));
-  state.balance = wrapped()
+  const balance = isWrapped
     ? await new Contract(n.wrapped.address, TOKEN_ABI, provider).balanceOf(
-        state.account,
+        account,
       )
-    : await provider.getBalance(state.account);
+    : await provider.getBalance(account);
+  if (
+    n !== source() ||
+    isWrapped !== wrapped() ||
+    account !== state.account ||
+    id !== state.walletId
+  )
+    return;
+  state.balance = balance;
   renderCosts();
+}
+async function changeNetwork(network) {
+  const selected = wallet(),
+    account = state.account;
+  assert(selected && account, '지갑을 연결하세요.');
+  const current = await switchChain(selected.provider, network);
+  if (
+    wallet()?.provider !== selected.provider ||
+    state.account !== account ||
+    current.account !== account
+  ) {
+    resetWallet('지갑 계정이 바뀌었습니다. 다시 연결하세요.');
+    throw new Error('지갑 계정이 바뀌었습니다. 다시 연결하세요.');
+  }
+  assert(
+    current.chainId === network.chainId,
+    '지갑에서 네트워크 전환을 확인하세요.',
+  );
+  state.chainId = current.chainId;
 }
 async function walletProvider(network) {
   assert(wallet() && state.account, '지갑을 먼저 연결하세요.');
@@ -296,7 +375,8 @@ async function walletProvider(network) {
 }
 
 async function calculateQuote() {
-  const transfer = requestData(),
+  const fingerprint = currentFingerprint(),
+    transfer = requestData(),
     n = source(),
     target = peer(n),
     account = state.account;
@@ -316,7 +396,6 @@ async function calculateQuote() {
     ? await token.balanceOf(account)
     : await provider.getBalance(account);
   assert(balance >= amount, '전송할 자산의 잔액이 부족합니다.');
-  state.balance = balance;
   const needsApproval =
     transfer.wrapped &&
     (await token.allowance(account, n.router.address)) < amount;
@@ -339,6 +418,11 @@ async function calculateQuote() {
       (transfer.wrapped ? 0n : amount) + gas * gasPrice,
     `${n.nativeSymbol} 가스비 잔액이 부족합니다.`,
   );
+  assert(
+    fingerprint === currentFingerprint(),
+    '지갑 또는 입력이 변경되었습니다. 비용을 다시 확인하세요.',
+  );
+  state.balance = balance;
   state.quote = {
     transfer,
     needsApproval,
@@ -346,7 +430,7 @@ async function calculateQuote() {
     gas,
     gasPrice,
     at: Date.now(),
-    fingerprint: currentFingerprint(),
+    fingerprint,
     account,
   };
   renderCosts();
@@ -363,12 +447,19 @@ async function submit(network, kind, tx, extra = {}) {
       !unresolvedRecord(),
       '미확인 거래가 있습니다. 먼저 내역에서 확인하세요.',
     );
-    const account = state.account,
+    const selected = wallet(),
+      account = state.account,
       provider = await walletProvider(network),
       request = { ...tx, from: account };
     const gas = ((await provider.estimateGas(request)) * 12n) / 10n;
     await provider.call(request);
     await walletProvider(network);
+    assert(
+      wallet()?.provider === selected.provider &&
+        state.account === account &&
+        state.chainId === network.chainId,
+      '지갑 또는 네트워크가 변경되었습니다. 연결을 확인하세요.',
+    );
     let record = {
       id: crypto.randomUUID(),
       kind,
@@ -385,7 +476,7 @@ async function submit(network, kind, tx, extra = {}) {
     };
     save(record);
     try {
-      const hash = await wallet().provider.request({
+      const hash = await selected.provider.request({
         method: 'eth_sendTransaction',
         params: [
           {
@@ -559,8 +650,7 @@ async function prepareClaim(record) {
   );
   const target = result.target,
     account = state.account;
-  if (state.chainId !== target.chainId)
-    Object.assign(state, await switchChain(wallet().provider, target));
+  if (state.chainId !== target.chainId) await changeNetwork(target);
   assert(
     sameAddress(state.account, account),
     '전환 중 지갑 계정이 변경되었습니다. 다시 준비하세요.',
@@ -876,9 +966,9 @@ function addLookup() {
 
 $('connect').addEventListener('click', () => action(() => connect()));
 $('wallet-select').addEventListener('change', () => {
-  resetWallet();
+  $('wallet-select').dataset.chosen = 'true';
   state.walletId = $('wallet-select').value;
-  selectWallet();
+  resetWallet('');
 });
 $('source').addEventListener('change', updateRoute);
 $('reverse').addEventListener('click', () => {
@@ -901,8 +991,7 @@ $('approve').addEventListener('click', () => action(approve));
 $('send').addEventListener('click', () => action(send));
 $('switch-source').addEventListener('click', () =>
   action(async () => {
-    assert(wallet(), '지갑을 연결하세요.');
-    Object.assign(state, await switchChain(wallet().provider, source()));
+    await changeNetwork(source());
     invalidate();
     await loadBalance();
     notify('출발 네트워크로 전환했습니다.', 'success');
@@ -922,16 +1011,20 @@ window.addEventListener('storage', () => {
 });
 discoverWallets((wallets) => {
   state.wallets = wallets;
-  $('wallet-select').replaceChildren(
-    ...wallets.map((w) => option(w.id, w.name)),
-  );
-  $('wallet-select').hidden = wallets.length < 2;
-  if (!state.walletId) {
-    state.walletId =
-      wallets.find((w) => /okx/i.test(w.name))?.id ?? wallets[0]?.id;
-    selectWallet();
+  const multiple = wallets.length > 1;
+  const picker = $('wallet-select');
+  const choices = wallets.map((w) => option(w.id, w.name));
+  if (multiple) {
+    const placeholder = option('', '지갑 선택');
+    placeholder.disabled = true;
+    choices.unshift(placeholder);
   }
-  $('wallet-select').value = state.walletId;
+  picker.replaceChildren(...choices);
+  picker.hidden = !multiple;
+  if (!multiple) state.walletId = wallets[0].id;
+  else if (!state.account && !state.busy && !picker.dataset.chosen)
+    state.walletId = '';
+  picker.value = state.walletId;
   renderControls();
 });
 

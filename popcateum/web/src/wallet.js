@@ -1,37 +1,77 @@
 import { BrowserProvider, getAddress, toQuantity } from 'ethers';
 import { assert, sameAddress, verifyDeployment } from './protocol.js';
 
-export function discoverWallets(onChange) {
-  const wallets = [];
-  const add = (wallet) => {
-    if (
-      wallet?.provider?.request &&
-      !wallets.some((w) => w.provider === wallet.provider)
-    ) {
-      wallets.push(wallet);
-      onChange([...wallets]);
-    }
-  };
-  const receive = (event) => {
-    const detail = event.detail;
-    if (detail?.info?.uuid && detail.info.name)
-      add({
-        id: detail.info.uuid,
-        name: detail.info.name,
-        provider: detail.provider,
-      });
-  };
-  window.addEventListener('eip6963:announceProvider', receive);
-  window.dispatchEvent(new Event('eip6963:requestProvider'));
-  if (window.okxwallet)
-    add({ id: 'okx', name: 'OKX Wallet', provider: window.okxwallet });
-  if (window.ethereum)
-    add({
-      id: 'browser',
-      name: window.ethereum.isOkxWallet ? 'OKX Wallet' : '브라우저 지갑',
-      provider: window.ethereum,
+// Flags are display hints for older extensions. Only the chosen provider can sign.
+function legacyName(provider) {
+  if (provider.isOkxWallet || provider.isOKExWallet) return 'OKX Wallet';
+  if (provider.isRabby) return 'Rabby Wallet';
+  if (provider.isCoinbaseWallet) return 'Coinbase Wallet';
+  if (provider.isBraveWallet) return 'Brave Wallet';
+  if (provider.isMetaMask) return 'MetaMask';
+  return '브라우저 지갑';
+}
+
+export function discoverWallets(onChange, browser = window) {
+  const entries = new Map();
+  const announcements = new Map();
+  function add(provider, label, uuid) {
+    if (typeof provider?.request !== 'function') return;
+    const existing = entries.get(provider);
+    if (existing && (!uuid || existing.announced)) return;
+    if (uuid && announcements.has(uuid)) return;
+    if (uuid) announcements.set(uuid, provider);
+    const name = label || legacyName(provider);
+    // Do not use a wallet-supplied name or UUID to select the signing object.
+    entries.set(provider, {
+      id: existing?.id ?? 'wallet-' + entries.size,
+      name,
+      provider,
+      announced: Boolean(uuid),
     });
-  return () => window.removeEventListener('eip6963:announceProvider', receive);
+    const labels = new Map();
+    const wallets = Array.from(entries.values(), ({ id, name, provider }) => {
+      const count = (labels.get(name) ?? 0) + 1;
+      labels.set(name, count);
+      return {
+        id,
+        provider,
+        name: count === 1 ? name : name + ' (' + count + ')',
+      };
+    });
+    onChange(wallets);
+  }
+  const receive = ({ detail }) => {
+    const info = detail?.info;
+    if (
+      typeof info?.uuid !== 'string' ||
+      !info.uuid ||
+      typeof info.name !== 'string'
+    )
+      return;
+    const name = info.name.trim().slice(0, 64);
+    if (name) add(detail.provider, name, info.uuid);
+  };
+  const scan = () => {
+    browser.dispatchEvent(new Event('eip6963:requestProvider'));
+    const injected = browser.ethereum;
+    if (
+      Array.isArray(injected?.providers) &&
+      injected.providers.some((p) => typeof p?.request === 'function')
+    ) {
+      for (const provider of injected.providers) add(provider);
+    } else
+      add(injected, injected === browser.okxwallet ? 'OKX Wallet' : undefined);
+    add(browser.okxwallet, 'OKX Wallet');
+  };
+  browser.addEventListener('eip6963:announceProvider', receive);
+  browser.addEventListener('ethereum#initialized', scan);
+  browser.addEventListener('pageshow', scan);
+  scan();
+  return () => {
+    browser.removeEventListener('eip6963:announceProvider', receive);
+    browser.removeEventListener('ethereum#initialized', scan);
+    browser.removeEventListener('pageshow', scan);
+  };
 }
 
 export async function connectWallet(raw, request = true) {

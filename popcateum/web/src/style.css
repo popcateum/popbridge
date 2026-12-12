@@ -123,6 +123,10 @@ p {
   letter-spacing: 0.6px;
 }
 .wallet-button {
+  max-width: 215px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   background: #b9e896;
   color: #253821;
   font-weight: 650;
@@ -134,7 +138,8 @@ p {
   background: #cdf6ad;
 }
 #wallet-select {
-  max-width: 150px;
+  max-width: 188px;
+  text-overflow: ellipsis;
   padding: 9px 12px;
   background-color: #202a26;
   border: 1px solid #35453a;
@@ -747,13 +752,27 @@ footer {
     padding: 10px 12px;
     font-size: 0.8rem;
   }
+  .header-actions {
+    min-width: 0;
+  }
+  .topbar:has(#wallet-select:not([hidden])) {
+    height: auto;
+    min-height: 86px;
+    flex-wrap: wrap;
+    padding-block: 17px;
+  }
+  .header-actions:has(#wallet-select:not([hidden])) {
+    flex: 1 1 245px;
+    justify-content: flex-end;
+  }
   #wallet-select {
-    position: absolute;
-    top: 90px;
-    right: 20px;
-    z-index: 2;
-    max-width: 125px;
-    font-size: 0.7rem;
+    min-width: 0;
+    flex: 1;
+    max-width: 100%;
+    font-size: 0.8rem;
+  }
+  #wallet-select:not([hidden]) + .wallet-button {
+    flex-shrink: 0;
   }
   main {
     padding: 0 20px;

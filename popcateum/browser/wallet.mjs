@@ -1,9 +1,30 @@
 import assert from 'node:assert/strict';
 
-/** Test-only EIP-1193 provider. No keys; uses unlocked accounts on owned Anvil nodes. */
+/** Existing single-wallet fixture; public request state remains window.__walletTest. */
 export async function installLocalWallet(
   page,
   { networks, account, initialChainId },
+) {
+  return installLocalWallets(page, {
+    networks,
+    wallets: [
+      {
+        id: 'okx',
+        kind: 'okx',
+        account,
+        initialChainId,
+        name: 'OKX Wallet · local test',
+        announce: true,
+      },
+    ],
+    legacyProviderId: 'okx',
+  });
+}
+
+/** Test-only independent EIP-1193 providers. No keys; owned Anvil accounts only. */
+export async function installLocalWallets(
+  page,
+  { networks, wallets, legacyProviderId = null },
 ) {
   const endpoints = new Map();
   for (const network of networks) {
@@ -13,8 +34,16 @@ export async function installLocalWallet(
     assert.ok([31337, 31338].includes(network.chainId));
     endpoints.set(network.chainId, url.href);
   }
-  assert.ok(endpoints.has(initialChainId));
-  assert.match(account, /^0x[0-9a-fA-F]{40}$/);
+  assert.ok(wallets.length > 0);
+  const definitions = new Map();
+  for (const wallet of wallets) {
+    assert.ok(['okx', 'metamask'].includes(wallet.kind));
+    assert.ok(wallet.id && wallet.name && !definitions.has(wallet.id));
+    assert.match(wallet.account, /^0x[0-9a-fA-F]{40}$/);
+    assert.ok(endpoints.has(wallet.initialChainId));
+    definitions.set(wallet.id, wallet);
+  }
+  assert.ok(legacyProviderId === null || definitions.has(legacyProviderId));
   let rpcId = 0;
   const readMethods = new Set([
     'eth_chainId',
@@ -37,8 +66,10 @@ export async function installLocalWallet(
   ]);
   await page.exposeFunction(
     '__popbridgeLocalRpc',
-    async ({ chainId, method, params = [] }) => {
+    async ({ walletId, chainId, method, params = [] }) => {
+      const wallet = definitions.get(walletId);
       const endpoint = endpoints.get(chainId);
+      assert.ok(wallet, 'Unknown test wallet');
       assert.ok(endpoint, 'Unknown test chain');
       assert.ok(
         readMethods.has(method) || method === 'eth_sendTransaction',
@@ -48,7 +79,7 @@ export async function installLocalWallet(
         const tx = params[0];
         assert.equal(
           tx.from.toLowerCase(),
-          account.toLowerCase(),
+          wallet.account.toLowerCase(),
           'Unexpected signing account',
         );
         assert.ok(
@@ -65,12 +96,7 @@ export async function installLocalWallet(
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          jsonrpc: '2.0',
-          id: ++rpcId,
-          method,
-          params,
-        }),
+        body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method, params }),
         signal: AbortSignal.timeout(20_000),
       });
       assert.ok(response.ok, `Local RPC returned ${response.status}`);
@@ -81,105 +107,125 @@ export async function installLocalWallet(
     },
   );
   await page.addInitScript(
-    ({ account, initialChainId, networks }) => {
-      let selected = initialChainId;
-      let connected = false;
-      const listeners = new Map();
-      const state = {
-        requests: [],
-        switches: [],
-        rejectNextTransaction: false,
-        loseNextResponse: false,
-      };
-      const emit = (name, ...args) => {
-        for (const callback of listeners.get(name) ?? []) callback(...args);
-      };
-      const provider = {
-        isOkxWallet: true,
-        on(name, callback) {
-          const set = listeners.get(name) ?? new Set();
-          set.add(callback);
-          listeners.set(name, set);
-          return provider;
-        },
-        removeListener(name, callback) {
-          listeners.get(name)?.delete(callback);
-          return provider;
-        },
-        async request({ method, params = [] }) {
-          const request = { method, chainId: selected, params };
-          state.requests.push(request);
-          if (method === 'eth_requestAccounts') {
-            connected = true;
-            return [account];
-          }
-          if (method === 'eth_accounts') return connected ? [account] : [];
-          if (method === 'eth_chainId') return `0x${selected.toString(16)}`;
-          if (method === 'wallet_switchEthereumChain') {
-            const requested = Number(BigInt(params[0].chainId));
-            if (!networks.some((n) => n.chainId === requested))
-              throw Object.assign(new Error('Unknown test chain'), {
-                code: 4902,
-              });
-            selected = requested;
-            state.switches.push(requested);
-            emit('chainChanged', `0x${selected.toString(16)}`);
-            return null;
-          }
-          if (method === 'wallet_addEthereumChain') {
-            const requested = networks.find(
-              (n) => n.chainId === Number(BigInt(params[0].chainId)),
-            );
-            if (
-              !requested ||
-              params[0].rpcUrls?.some(
-                (url) => new URL(url).href !== new URL(requested.rpcUrl).href,
+    ({ networks, wallets, legacyProviderId }) => {
+      const providers = new Map();
+      const states = {};
+      for (const [index, definition] of wallets.entries()) {
+        const { id, kind, account, initialChainId } = definition;
+        let selected = initialChainId;
+        let connected = false;
+        const listeners = new Map();
+        const state = {
+          requests: [],
+          switches: [],
+          listenerCounts: {},
+          rejectNextTransaction: false,
+          loseNextResponse: false,
+        };
+        const emit = (name, ...args) => {
+          for (const callback of listeners.get(name) ?? []) callback(...args);
+        };
+        state.emit = emit;
+        const provider = {
+          ...(kind === 'okx' ? { isOkxWallet: true } : { isMetaMask: true }),
+          on(name, callback) {
+            const set = listeners.get(name) ?? new Set();
+            set.add(callback);
+            listeners.set(name, set);
+            state.listenerCounts[name] = set.size;
+            return provider;
+          },
+          removeListener(name, callback) {
+            listeners.get(name)?.delete(callback);
+            state.listenerCounts[name] = listeners.get(name)?.size ?? 0;
+            return provider;
+          },
+          async request({ method, params = [] }) {
+            const request = { method, chainId: selected, params };
+            state.requests.push(request);
+            if (method === 'eth_requestAccounts') {
+              connected = true;
+              return [account];
+            }
+            if (method === 'eth_accounts') return connected ? [account] : [];
+            if (method === 'eth_chainId') return `0x${selected.toString(16)}`;
+            if (method === 'wallet_switchEthereumChain') {
+              const requested = Number(BigInt(params[0].chainId));
+              if (!networks.some((n) => n.chainId === requested))
+                throw Object.assign(new Error('Unknown test chain'), {
+                  code: 4902,
+                });
+              selected = requested;
+              state.switches.push(requested);
+              emit('chainChanged', `0x${selected.toString(16)}`);
+              return null;
+            }
+            if (method === 'wallet_addEthereumChain') {
+              const requested = networks.find(
+                (n) => n.chainId === Number(BigInt(params[0].chainId)),
+              );
+              if (
+                !requested ||
+                params[0].rpcUrls?.some(
+                  (url) => new URL(url).href !== new URL(requested.rpcUrl).href,
+                )
               )
-            )
-              throw new Error('Cannot add non-fixture network');
-            return null;
-          }
-          if (method === 'eth_sendTransaction' && state.rejectNextTransaction) {
-            state.rejectNextTransaction = false;
-            throw Object.assign(new Error('User rejected request'), {
-              code: 4001,
+                throw new Error('Cannot add non-fixture network');
+              return null;
+            }
+            if (
+              method === 'eth_sendTransaction' &&
+              state.rejectNextTransaction
+            ) {
+              state.rejectNextTransaction = false;
+              throw Object.assign(new Error('User rejected request'), {
+                code: 4001,
+              });
+            }
+            const result = await window.__popbridgeLocalRpc({
+              walletId: id,
+              chainId: selected,
+              method,
+              params,
             });
-          }
-          const result = await window.__popbridgeLocalRpc({
-            chainId: selected,
-            method,
-            params,
-          });
-          request.result = result;
-          if (method === 'eth_sendTransaction' && state.loseNextResponse) {
-            state.loseNextResponse = false;
-            state.lostTransactionHash = result;
-            throw new Error('Test transport lost the broadcast response');
-          }
-          return result;
-        },
-      };
-      window.ethereum = provider;
-      window.okxwallet = provider;
-      window.__walletTest = state;
-      const announce = () =>
-        window.dispatchEvent(
-          new CustomEvent('eip6963:announceProvider', {
-            detail: {
-              info: {
-                uuid: '9a35030b-3a84-4978-a5c5-afbb911a0722',
-                name: 'OKX Wallet · local test',
-                rdns: 'com.okex.wallet',
-                icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><rect width="20" height="20"/></svg>',
+            request.result = result;
+            if (method === 'eth_sendTransaction' && state.loseNextResponse) {
+              state.loseNextResponse = false;
+              state.lostTransactionHash = result;
+              throw new Error('Test transport lost the broadcast response');
+            }
+            return result;
+          },
+        };
+        providers.set(id, provider);
+        states[id] = state;
+        const announce = () =>
+          window.dispatchEvent(
+            new CustomEvent('eip6963:announceProvider', {
+              detail: {
+                info: {
+                  uuid: `9a35030b-3a84-4978-a5c5-afbb911a072${index}`,
+                  name: definition.name,
+                  rdns: kind === 'metamask' ? 'io.metamask' : 'com.okex.wallet',
+                  icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><rect width="20" height="20"/></svg>',
+                },
+                provider,
               },
-              provider,
-            },
-          }),
-        );
-      window.addEventListener('eip6963:requestProvider', announce);
-      announce();
+            }),
+          );
+        if (definition.announce) {
+          window.addEventListener('eip6963:requestProvider', announce);
+          announce();
+        }
+      }
+      if (legacyProviderId !== null)
+        window.ethereum = providers.get(legacyProviderId);
+      const okx = wallets.find((wallet) => wallet.kind === 'okx');
+      if (okx) window.okxwallet = providers.get(okx.id);
+      window.__walletTests = states;
+      window.__walletTest = states[wallets[0].id];
     },
-    { account, initialChainId, networks },
+    { networks, wallets, legacyProviderId },
   );
 }
 

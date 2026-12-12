@@ -16,7 +16,7 @@ Hyperlane을 포크해서 만든 양방향 EVM 브릿지입니다. 이 디렉터
 | 직접 수령 | 사용자가 승인 및 전송 가스비 지불 | 사용자가 도착 체인으로 전환한 뒤 수령 트랜잭션에 서명하고 가스비 지불                      |
 | 대납 요청 | 사용자가 승인 및 전송 가스비 지불 | 정책에 맞으면 운영자 릴레이가 도착 체인 코인으로 전액 부담. 지원이 거절되면 직접 수령 가능 |
 
-[대납 초기 설정과 예산 산정](docs/SPONSORSHIP.md) · [네트워크 배포와 운영](docs/OPERATIONS.md) · [브라우저 테스트](browser/README.md)
+[대납 초기 설정과 예산 산정](docs/SPONSORSHIP.md) · [네트워크 배포와 운영](docs/OPERATIONS.md) · [독립 노드 P2P 설정](docs/P2P.md) · [브라우저 테스트](browser/README.md)
 
 ## 로컬에서 시작하기
 
@@ -48,6 +48,7 @@ npm run demo
 - [PopCore](contracts/PopCore.sol)는 포크의 [Mailbox](../solidity/contracts/Mailbox.sol)와 [MerkleTreeHook](../solidity/contracts/hooks/MerkleTreeHook.sol)을 양쪽에 배포합니다. 기본 프로토콜 수수료는 0이며 별도 IGP를 사용하지 않습니다.
 - [PopRouter](contracts/PopRouter.sol)는 상대 라우터를 한 번만 지정하고 원본 예치와 [표현 토큰](contracts/PopWrapped.sol) 발행·소각을 담당합니다. 가스 지원 요청 여부도 메시지에 포함됩니다.
 - [ISM](contracts/PinnedMessageIdMultisigIsm.sol)은 출발 도메인, 머클 트리 주소, 검증자 집합과 정족수를 고정합니다. [검증자](lib/proofs.mjs)는 확정된 영수증과 메시지를 대조한 뒤 Hyperlane 체크포인트에 서명합니다.
+- [P2P 모드](docs/P2P.md)에서는 각 노드가 자기 키와 SQLite DB를 사용합니다. 등록된 피어끼리 상호 TLS로 서명을 보내며, 재연결 시 정족수에 못 미친 메시지의 서명을 다시 요청합니다. 별도의 공유 디렉터리가 필요 없습니다.
 - [인덱서와 릴레이](lib/engine.mjs)는 서명을 모아 증명을 제공하고 [예산 정책](lib/budget.mjs)이 허용할 때만 가스를 냅니다. [웹 앱](web/src/main.js)은 직접 수령 시 사용자의 지갑으로 같은 `Mailbox.process`를 호출합니다.
 
 기반 소스는 [Hyperlane Monorepo 40c2db3](https://github.com/hyperlane-xyz/hyperlane-monorepo/tree/40c2db375ed233c7dc15fee0d4461d94ea211618)입니다. 이 버전은 전용 Mailbox, 라우터와 Node.js 검증자·릴레이를 사용합니다. 공개 Hyperlane 중계망의 자동 지원을 전제하지 않습니다.

@@ -211,16 +211,22 @@ export async function attest(item, wallet, dir) {
 }
 
 export async function metadataFor(item, config, dir) {
-  const signatures = [];
-  for (const validator of config.validators) {
+  return collectMetadata(item, config, async (validator) => {
     const file = join(dir, validator.toLowerCase(), item.messageId + '.sig');
-    let sig;
     try {
-      sig = (await readFile(file, 'utf8')).trim();
+      return (await readFile(file, 'utf8')).trim();
     } catch (error) {
-      if (error.code === 'ENOENT') continue;
+      if (error.code === 'ENOENT') return undefined;
       throw error;
     }
+  });
+}
+
+export async function collectMetadata(item, config, getSignature) {
+  const signatures = [];
+  for (const validator of config.validators) {
+    const sig = await getSignature(validator);
+    if (sig === undefined) continue;
     try {
       if (
         /^0x[0-9a-f]{130}$/i.test(sig) &&

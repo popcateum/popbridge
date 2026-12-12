@@ -44,10 +44,10 @@ cp config/sponsor.example.json .local/sponsor.json
 }
 ```
 
-유효한 배포 파일과 서명 수집 경로를 [운영 가이드](OPERATIONS.md)에 따라 준비합니다. 위 예시에서는 서비스 프로세스에만 `POPBRIDGE_RELAYER_ETH`를 비밀 저장소에서 주입하고 해당 주소에 테스트 ETH를 충전합니다. 환경변수에는 0x로 시작하는 32바이트 서명 키를 사용하며 파일이나 셸 이력에 넣지 않습니다.
+유효한 배포 파일과 [P2P 설정](P2P.md)을 [운영 가이드](OPERATIONS.md)에 따라 준비합니다. 기존 파일 모드에서는 아래 명령에서 `POPBRIDGE_P2P` 지정만 생략하고 기존 서명 경로를 유지합니다. 위 예시에서는 서비스 프로세스에만 `POPBRIDGE_RELAYER_ETH`를 비밀 저장소에서 주입하고 해당 주소에 테스트 ETH를 충전합니다. 환경변수에는 0x로 시작하는 32바이트 서명 키를 사용하며 파일이나 셸 이력에 넣지 않습니다.
 
 ```sh
-POPBRIDGE_SPONSOR_POLICY=.local/sponsor.json npm start -- --port 4180
+POPBRIDGE_P2P=.local/p2p/peers.json POPBRIDGE_SPONSOR_POLICY=.local/sponsor.json npm start -- --port 4180
 ```
 
 시작할 때 설정을 읽습니다. 변경 시 같은 DB를 유지하며 서비스를 재시작하세요. `GET /api/config`에서 각 도착 네트워크의 `sponsorEnabled`를 확인합니다. 이 값은 지원 정책이 활성화되었다는 의미이고 특정 거래의 비용을 보장하지 않습니다. 반대 방향도 지원하려면 `pop` 정책과 별도 계정 `POPBRIDGE_RELAYER_POP`을 준비합니다.

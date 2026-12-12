@@ -12,6 +12,7 @@ import {
   verifyChain,
 } from './proofs.mjs';
 import { sponsor } from './budget.mjs';
+import { createArchive } from './peer-archive.mjs';
 
 export function openStore(filename) {
   const db = new DatabaseSync(filename);
@@ -30,6 +31,7 @@ export function engine({
   signatures = join(directory, 'signatures'),
   validators = [],
   validatorOnly = false,
+  p2p = false,
 }) {
   mkdirSync(directory, { recursive: true });
   const db = openStore(join(directory, 'bridge.sqlite'));
@@ -51,6 +53,18 @@ export function engine({
     deployment,
     'Use a separate state directory for each deployment and validator',
   );
+  const archive = p2p ? createArchive(db, networks) : null;
+  // Replay observations when switching transports, preserving transfers and spend.
+  const mode = p2p ? 'p2p' : 'files';
+  const previousMode =
+    db.prepare('SELECT deployment FROM context WHERE id=2').get()?.deployment ??
+    'files';
+  if (previousMode !== mode) {
+    db.exec('DELETE FROM cursors');
+    db.prepare('INSERT OR REPLACE INTO context(id,deployment) VALUES(2,?)').run(
+      mode,
+    );
+  }
   const pair = networks.map((src, i) => [src, networks[1 - i]]);
   const statement = db.prepare(
     'SELECT id,result FROM transfers WHERE source=? AND hash=?',
@@ -83,7 +97,7 @@ export function engine({
     const mine = validators.filter((wallet) =>
       c.validators.includes(wallet.address),
     );
-    if (validatorOnly && !mine.length) return;
+    if (validatorOnly && !mine.length && !archive) return;
     const head = await finalizedHeight(src);
     const start =
       db.prepare('SELECT height FROM cursors WHERE source=?').get(c.key)
@@ -104,7 +118,8 @@ export function engine({
         end,
         log.topics[1],
       );
-      for (const wallet of mine) await attest(item, wallet, signatures);
+      if (archive) await archive.observeLocal(item, mine);
+      else for (const wallet of mine) await attest(item, wallet, signatures);
       if (!validatorOnly)
         insert.run(
           c.key,
@@ -117,7 +132,9 @@ export function engine({
     cursors.run(c.key, end + 1);
   }
   async function advance(src, dst, item, previous) {
-    const metadata = await metadataFor(item, src.config, signatures);
+    const metadata = archive
+      ? await archive.metadata(item, src.config)
+      : await metadataFor(item, src.config, signatures);
     if (!metadata) return;
     const ready = { ...item, metadata, status: 'ready' };
     const deliveryHash = await deliveredHash(dst, item.messageId);
@@ -183,5 +200,5 @@ export function engine({
       }
     }
   }
-  return { tick, lookup, close: () => db.close(), db };
+  return { tick, lookup, close: () => db.close(), db, archive };
 }

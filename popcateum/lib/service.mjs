@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { engine } from './engine.mjs';
+import { loadIdentity } from './peer-identity.mjs';
+import { startSync } from './peer-sync.mjs';
 import { publicConfig } from './networks.mjs';
 
 export function endpoint(app, networks) {
@@ -69,11 +71,29 @@ export function endpoint(app, networks) {
   });
 }
 
+export function checkpointOptions(env = process.env) {
+  const peerConfig = env.POPBRIDGE_P2P;
+  if (peerConfig === undefined)
+    return {
+      signatures: env.POPBRIDGE_SIGNATURES ?? '.local/signatures',
+    };
+  if (!peerConfig.trim() || env.POPBRIDGE_SIGNATURES !== undefined)
+    throw new Error(
+      'Set POPBRIDGE_P2P to the peer config path and unset POPBRIDGE_SIGNATURES',
+    );
+  return { peerConfig };
+}
+
 export async function run(options) {
   const { networks, validatorOnly, signal } = options;
-  const app = engine(options);
+  const identity = options.peerConfig
+    ? await loadIdentity(options.peerConfig)
+    : null;
+  const app = engine({ ...options, p2p: Boolean(identity) });
+  let stopSync;
   const server = validatorOnly ? null : endpoint(app, networks);
   try {
+    if (identity) stopSync = await startSync(identity, app.archive);
     await app.tick();
     if (server) {
       const index = process.argv.indexOf('--port');
@@ -95,6 +115,7 @@ export async function run(options) {
       }
     }
   } finally {
+    if (stopSync) await stopSync();
     if (server?.listening)
       await new Promise((resolve) => server.close(resolve));
     app.close();

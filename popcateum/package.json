@@ -13,6 +13,8 @@
     "start": "node scripts/serve.mjs",
     "deploy": "node scripts/deploy.mjs",
     "validator": "node scripts/validator.mjs",
+    "peer:init": "node scripts/peer-init.mjs",
+    "test:p2p": "npm run contracts && node --test test/peer-*.test.mjs test/p2p-processes.test.mjs",
     "test:browser": "playwright test --config browser/playwright.config.mjs"
   },
   "dependencies": {

@@ -1,0 +1,24 @@
+{
+  "pop": {
+    "enabled": false,
+    "openToAll": false,
+    "allowedSenders": [],
+    "perSenderPerDay": 1,
+    "minAmount": "0.000001",
+    "maxGas": 450000,
+    "maxGasPriceGwei": "20",
+    "maxCost": "0.009",
+    "dailyBudget": "0.045"
+  },
+  "eth": {
+    "enabled": false,
+    "openToAll": false,
+    "allowedSenders": [],
+    "perSenderPerDay": 1,
+    "minAmount": "0.000001",
+    "maxGas": 450000,
+    "maxGasPriceGwei": "5",
+    "maxCost": "0.00225",
+    "dailyBudget": "0.01125"
+  }
+}

@@ -1,3 +1,9 @@
+# PopBridge
+
+[Popcateum ↔ Ethereum setup and OKX Wallet guide](popcateum/README.md) · [Destination gas sponsorship](popcateum/docs/SPONSORSHIP.md) · [Operator runbook](popcateum/docs/OPERATIONS.md)
+
+This fork adds an experimental two-way bridge under `popcateum/`. It uses the Hyperlane contracts in this checkout. Start with the local demo. The routes have not been audited for live funds.
+
 # Hyperlane
 
 [![GitHub Actions][gha-badge]][gha] [![codecov](https://codecov.io/gh/hyperlane-xyz/hyperlane-monorepo/branch/main/graph/badge.svg?token=APC7C3Q2GS)](https://codecov.io/gh/hyperlane-xyz/hyperlane-monorepo) [![Foundry][foundry-badge]][foundry] [![License: MIT][license-badge]][license]

@@ -1,0 +1,196 @@
+import assert from 'node:assert/strict';
+
+/** Test-only EIP-1193 provider. No keys; uses unlocked accounts on owned Anvil nodes. */
+export async function installLocalWallet(
+  page,
+  { networks, account, initialChainId },
+) {
+  const endpoints = new Map();
+  for (const network of networks) {
+    const url = new URL(network.rpcUrl);
+    assert.equal(url.protocol, 'http:');
+    assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname));
+    assert.ok([31337, 31338].includes(network.chainId));
+    endpoints.set(network.chainId, url.href);
+  }
+  assert.ok(endpoints.has(initialChainId));
+  assert.match(account, /^0x[0-9a-fA-F]{40}$/);
+  let rpcId = 0;
+  const readMethods = new Set([
+    'eth_chainId',
+    'eth_blockNumber',
+    'eth_getBlockByNumber',
+    'eth_getBlockByHash',
+    'eth_getBalance',
+    'eth_getCode',
+    'eth_call',
+    'eth_estimateGas',
+    'eth_getTransactionByHash',
+    'eth_getTransactionReceipt',
+    'eth_getTransactionCount',
+    'eth_gasPrice',
+    'eth_maxPriorityFeePerGas',
+    'eth_feeHistory',
+    'eth_getLogs',
+    'eth_getStorageAt',
+    'net_version',
+  ]);
+  await page.exposeFunction(
+    '__popbridgeLocalRpc',
+    async ({ chainId, method, params = [] }) => {
+      const endpoint = endpoints.get(chainId);
+      assert.ok(endpoint, 'Unknown test chain');
+      assert.ok(
+        readMethods.has(method) || method === 'eth_sendTransaction',
+        `Forbidden test-wallet RPC: ${method}`,
+      );
+      if (method === 'eth_sendTransaction') {
+        const tx = params[0];
+        assert.equal(
+          tx.from.toLowerCase(),
+          account.toLowerCase(),
+          'Unexpected signing account',
+        );
+        assert.ok(
+          tx.to && /^0x[0-9a-fA-F]{40}$/.test(tx.to),
+          'Contract deployment through UI is forbidden',
+        );
+        if (tx.chainId !== undefined)
+          assert.equal(
+            Number(BigInt(tx.chainId)),
+            chainId,
+            'Transaction chain binding mismatch',
+          );
+      }
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: ++rpcId,
+          method,
+          params,
+        }),
+        signal: AbortSignal.timeout(20_000),
+      });
+      assert.ok(response.ok, `Local RPC returned ${response.status}`);
+      const result = await response.json();
+      if (result.error)
+        throw new Error(`Local RPC ${method}: ${result.error.message}`);
+      return result.result;
+    },
+  );
+  await page.addInitScript(
+    ({ account, initialChainId, networks }) => {
+      let selected = initialChainId;
+      let connected = false;
+      const listeners = new Map();
+      const state = {
+        requests: [],
+        switches: [],
+        rejectNextTransaction: false,
+        loseNextResponse: false,
+      };
+      const emit = (name, ...args) => {
+        for (const callback of listeners.get(name) ?? []) callback(...args);
+      };
+      const provider = {
+        isOkxWallet: true,
+        on(name, callback) {
+          const set = listeners.get(name) ?? new Set();
+          set.add(callback);
+          listeners.set(name, set);
+          return provider;
+        },
+        removeListener(name, callback) {
+          listeners.get(name)?.delete(callback);
+          return provider;
+        },
+        async request({ method, params = [] }) {
+          const request = { method, chainId: selected, params };
+          state.requests.push(request);
+          if (method === 'eth_requestAccounts') {
+            connected = true;
+            return [account];
+          }
+          if (method === 'eth_accounts') return connected ? [account] : [];
+          if (method === 'eth_chainId') return `0x${selected.toString(16)}`;
+          if (method === 'wallet_switchEthereumChain') {
+            const requested = Number(BigInt(params[0].chainId));
+            if (!networks.some((n) => n.chainId === requested))
+              throw Object.assign(new Error('Unknown test chain'), {
+                code: 4902,
+              });
+            selected = requested;
+            state.switches.push(requested);
+            emit('chainChanged', `0x${selected.toString(16)}`);
+            return null;
+          }
+          if (method === 'wallet_addEthereumChain') {
+            const requested = networks.find(
+              (n) => n.chainId === Number(BigInt(params[0].chainId)),
+            );
+            if (
+              !requested ||
+              params[0].rpcUrls?.some(
+                (url) => new URL(url).href !== new URL(requested.rpcUrl).href,
+              )
+            )
+              throw new Error('Cannot add non-fixture network');
+            return null;
+          }
+          if (method === 'eth_sendTransaction' && state.rejectNextTransaction) {
+            state.rejectNextTransaction = false;
+            throw Object.assign(new Error('User rejected request'), {
+              code: 4001,
+            });
+          }
+          const result = await window.__popbridgeLocalRpc({
+            chainId: selected,
+            method,
+            params,
+          });
+          request.result = result;
+          if (method === 'eth_sendTransaction' && state.loseNextResponse) {
+            state.loseNextResponse = false;
+            state.lostTransactionHash = result;
+            throw new Error('Test transport lost the broadcast response');
+          }
+          return result;
+        },
+      };
+      window.ethereum = provider;
+      window.okxwallet = provider;
+      window.__walletTest = state;
+      const announce = () =>
+        window.dispatchEvent(
+          new CustomEvent('eip6963:announceProvider', {
+            detail: {
+              info: {
+                uuid: '9a35030b-3a84-4978-a5c5-afbb911a0722',
+                name: 'OKX Wallet · local test',
+                rdns: 'com.okex.wallet',
+                icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><rect width="20" height="20"/></svg>',
+              },
+              provider,
+            },
+          }),
+        );
+      window.addEventListener('eip6963:requestProvider', announce);
+      announce();
+    },
+    { account, initialChainId, networks },
+  );
+}
+
+export async function restrictBrowserToLocal(context) {
+  await context.route('**/*', async (route) => {
+    const url = new URL(route.request().url());
+    if (
+      ['data:', 'blob:'].includes(url.protocol) ||
+      ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
+    )
+      return route.continue();
+    return route.abort('blockedbyclient');
+  });
+}

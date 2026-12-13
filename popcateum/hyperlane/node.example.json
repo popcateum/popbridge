@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "state": "./node-state",
+  "peers": "./p2p/peers.json",
+  "chains": [
+    {
+      "name": "popcateum",
+      "chainId": 1213,
+      "domainId": 1213,
+      "genesisHash": "REPLACE_POP_GENESIS_HASH",
+      "rpcEnv": "POP_RPC",
+      "startBlock": "REPLACE_POP_DEPLOYMENT_BLOCK_NUMBER",
+      "blockTime": 6,
+      "reorgPeriod": "REPLACE_POP_CONFIRMATIONS",
+      "mailbox": "REPLACE_POP_MAILBOX",
+      "merkleTreeHook": "REPLACE_POP_MERKLE_TREE_HOOK",
+      "validatorAnnounce": "REPLACE_POP_VALIDATOR_ANNOUNCE",
+      "interchainGasPaymaster": "REPLACE_POP_IGP",
+      "validators": [
+        "REPLACE_POP_SIGNER_A",
+        "REPLACE_POP_SIGNER_B",
+        "REPLACE_POP_SIGNER_C"
+      ],
+      "threshold": 2,
+      "validator": {
+        "keyEnv": "POP_VALIDATOR_KEY",
+        "metricsPort": 9311
+      }
+    },
+    {
+      "name": "ethereum",
+      "chainId": 1,
+      "domainId": 1,
+      "genesisHash": "REPLACE_ETH_GENESIS_HASH",
+      "rpcEnv": "ETH_RPC",
+      "startBlock": "REPLACE_ETH_DEPLOYMENT_BLOCK_NUMBER",
+      "blockTime": 12,
+      "reorgPeriod": "REPLACE_ETH_CONFIRMATIONS",
+      "mailbox": "REPLACE_ETH_MAILBOX",
+      "merkleTreeHook": "REPLACE_ETH_MERKLE_TREE_HOOK",
+      "validatorAnnounce": "REPLACE_ETH_VALIDATOR_ANNOUNCE",
+      "interchainGasPaymaster": "REPLACE_ETH_IGP",
+      "validators": [
+        "REPLACE_ETH_SIGNER_A",
+        "REPLACE_ETH_SIGNER_B",
+        "REPLACE_ETH_SIGNER_C"
+      ],
+      "threshold": 2,
+      "validator": {
+        "keyEnv": "ETH_VALIDATOR_KEY",
+        "metricsPort": 9312
+      }
+    }
+  ],
+  "routes": [
+    {
+      "origin": "popcateum",
+      "sender": "REPLACE_POP_NATIVE_ROUTER",
+      "destination": "ethereum",
+      "recipient": "REPLACE_ETH_BPOP_ROUTER"
+    },
+    {
+      "origin": "ethereum",
+      "sender": "REPLACE_ETH_BPOP_ROUTER",
+      "destination": "popcateum",
+      "recipient": "REPLACE_POP_NATIVE_ROUTER"
+    },
+    {
+      "origin": "popcateum",
+      "sender": "REPLACE_POP_BETH_ROUTER",
+      "destination": "ethereum",
+      "recipient": "REPLACE_ETH_NATIVE_ROUTER"
+    },
+    {
+      "origin": "ethereum",
+      "sender": "REPLACE_ETH_NATIVE_ROUTER",
+      "destination": "popcateum",
+      "recipient": "REPLACE_POP_BETH_ROUTER"
+    }
+  ]
+}

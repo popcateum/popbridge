@@ -1,8 +1,10 @@
 # PopBridge
 
-[Popcateum ↔ Ethereum setup and EVM wallet guide](popcateum/README.md) · [Destination gas sponsorship](popcateum/docs/SPONSORSHIP.md) · [Operator runbook](popcateum/docs/OPERATIONS.md)
+[PopBridge Rust agent guide](popcateum/hyperlane/README.md) · [Node configuration](popcateum/hyperlane/node.example.json)
 
-This fork adds an experimental two-way bridge under `popcateum/`. It uses the Hyperlane contracts in this checkout. Start with the local demo. The routes have not been audited for live funds.
+Run `npm ci --prefix popcateum`, `./popbridge build`, then `./popbridge demo` from this directory. The demo uses this checkout's Hyperlane Rust validators, relayer and Warp Routes on two temporary EVM chains. The PopBridge launcher and peer transport use Node.js. This deployment is experimental and has not been audited for live funds.
+
+The [original Node.js prototype and wallet UI](popcateum/README.md), [sponsorship policy](popcateum/docs/SPONSORSHIP.md) and [operator runbook](popcateum/docs/OPERATIONS.md) remain available at `8e930340f`. Keep its contracts and state separate from the Rust node deployment.
 
 # Hyperlane
 

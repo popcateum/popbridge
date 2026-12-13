@@ -216,3 +216,19 @@ test('a peer cannot overwrite a Rust validator output directory', async (t) => {
   const path = checkpointDir(config.chains.get('popcateum'), wallet.address);
   assert.throws(() => feeds.get(path).append(0, {}), /overwrite local/);
 });
+
+test('explicitly absent IGP permits sponsorship and never enables gas indexing', async (t) => {
+  const { raw, load, env } = await setup(t);
+  raw.chains[0].interchainGasPaymaster = null;
+  const config = await load();
+  const relay = plans(config, 'relayer', undefined, env)[0];
+  assert.equal(
+    relay.settings.chains.popcateum.interchainGasPaymaster,
+    ZeroAddress,
+  );
+  assert.equal(relay.settings.igpIndexingEnabled, false);
+  raw.relayer.mode = 'igp';
+  await assert.rejects(load(), /IGP billing/);
+  delete raw.chains[0].interchainGasPaymaster;
+  await assert.rejects(load(), /Expected nonzero/);
+});

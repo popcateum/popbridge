@@ -1,6 +1,6 @@
 # PopBridge
 
-[PopBridge Rust agent guide](popcateum/hyperlane/README.md) · [Node configuration](popcateum/hyperlane/node.example.json)
+[PopBridge Rust agent guide](popcateum/hyperlane/README.md) · [Node configuration](popcateum/hyperlane/node.example.json) · [Self-hosting and Hyperlane Registry](popcateum/hyperlane/REGISTRY.md) · [Public checkpoint mirror](popcateum/hyperlane/PUBLIC-CHECKPOINTS.md)
 
 Run `npm ci --prefix popcateum`, `./popbridge build`, then `./popbridge demo` from this directory. The demo uses this checkout's Hyperlane Rust validators, relayer and Warp Routes on two temporary EVM chains. The PopBridge launcher and peer transport use Node.js. This deployment is experimental and has not been audited for live funds.
 

@@ -1,0 +1,20 @@
+[
+  {
+    "origin": "popcateum",
+    "sender": "REPLACE_POP_NATIVE_ROUTER",
+    "destination": "ethereum",
+    "recipient": "REPLACE_ETH_BPOP_ROUTER",
+    "name": "Popcateum",
+    "symbol": "POP",
+    "decimals": 18
+  },
+  {
+    "origin": "ethereum",
+    "sender": "REPLACE_ETH_NATIVE_ROUTER",
+    "destination": "popcateum",
+    "recipient": "REPLACE_POP_BETH_ROUTER",
+    "name": "Ether",
+    "symbol": "ETH",
+    "decimals": 18
+  }
+]

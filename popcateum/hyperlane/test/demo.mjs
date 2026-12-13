@@ -38,7 +38,7 @@ async function until(label, fn, timeout = 90000) {
   throw new Error('Timeout: ' + label);
 }
 
-async function localChain(name, token, chainId, children) {
+export async function localChain(name, token, chainId, children) {
   const p = await port();
   const url = `http://127.0.0.1:${p}`;
   const child = spawn(
@@ -130,7 +130,7 @@ async function identities(dir) {
   return peers;
 }
 
-export async function demo(release = false) {
+export async function demo(release = false, registryPath) {
   const children = [],
     chains = [],
     logs = [];
@@ -151,6 +151,8 @@ export async function demo(release = false) {
       deploy(eth, pop, contracts),
     ]);
     const routes = [...(await enroll(pop, eth)), ...(await enroll(eth, pop))];
+    // The first self-hosted Popcateum deployment has no gas-token oracle.
+    pop.metadata.interchainGasPaymaster = null;
     const peers = await identities(directory);
     const rpc = Object.fromEntries(
       chains.map((c) => [c.metadata.rpcEnv, c.url]),
@@ -192,6 +194,8 @@ export async function demo(release = false) {
     // Check the real contracts before starting any signing process.
     Object.assign(process.env, rpc);
     await preflight(config, config.chains.keys());
+    const { testRegistry } = await import('./registry-demo.mjs');
+    await testRegistry(config, pop, eth, directory, registryPath);
     const mismatch = structuredClone(config);
     mismatch.chains.get(eth.name).threshold = 1;
     await assert.rejects(
@@ -259,6 +263,9 @@ export async function demo(release = false) {
           .slice(0, 2)
           .every((v) => getCheckpoint(cfg.state, origin, v, 0)),
       );
+      await (
+        await import('./public-demo.mjs')
+      ).testPublicMirror(cfg, src, operators[0].env);
       const { stdout } = await exec(
         process.execPath,
         [

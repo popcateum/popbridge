@@ -23,11 +23,11 @@ const sources = [
   'token/HypERC20Collateral',
 ];
 
-export function compile() {
+export function compile(extraSources = []) {
   const input = {
     language: 'Solidity',
     sources: Object.fromEntries(
-      sources.map((name) => [
+      [...sources, ...extraSources].map((name) => [
         name + '.sol',
         { content: readFileSync(resolve(source, name + '.sol'), 'utf8') },
       ]),
@@ -165,6 +165,7 @@ export async function deploy(chain, remote, contracts) {
       startBlock: (await mailbox.deploymentTransaction().wait()).blockNumber,
       blockTime: 0.5,
       reorgPeriod: 1,
+      owner: owner.address,
       rpcEnv: chain.name.toUpperCase() + '_RPC',
       validators: chain.validators,
       threshold: chain.threshold,

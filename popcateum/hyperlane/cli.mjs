@@ -14,11 +14,14 @@ const usage = `PopBridge • Hyperlane Rust agents
   ./popbridge build [--release]
   ./popbridge peer-init --dir <new-directory>
   ./popbridge check --config <node.json>
+  ./popbridge plan --config <node.json> --out <new-directory>
+  ./popbridge registry --registry <checkout> [--config <node.json> [--routes <routes.json>]] [--write]
+  ./popbridge publish --config <node.json> --chain <origin> [--once] [--announce]
   ./popbridge validator --config <node.json> [--chain <origin>]
   ./popbridge relayer --config <node.json>
   ./popbridge node --config <node.json>
   ./popbridge proof --config <node.json> --chain <origin> --tx <hash> [--id <messageId>]
-  ./popbridge demo
+  ./popbridge demo [--registry <checkout>]
 Use --release to run release binaries. See popcateum/hyperlane/README.md.`;
 
 async function lock(config, agents) {
@@ -134,8 +137,11 @@ async function main() {
   const allowed = {
     'peer-init': ['dir'],
     check: ['config'],
+    plan: ['config', 'out'],
+    registry: ['registry', 'config', 'routes', 'write'],
+    publish: ['config', 'chain', 'once', 'announce'],
     node: ['config', 'release'],
-    demo: ['release'],
+    demo: ['release', 'registry'],
     validator: ['config', 'chain', 'release'],
     relayer: ['config', 'release'],
     proof: ['config', 'chain', 'tx', 'id'],
@@ -146,7 +152,11 @@ async function main() {
     options: Object.fromEntries(
       allowed[command].map((k) => [
         k,
-        { type: k === 'release' ? 'boolean' : 'string' },
+        {
+          type: ['release', 'write', 'once', 'announce'].includes(k)
+            ? 'boolean'
+            : 'string',
+        },
       ]),
     ),
   });
@@ -162,10 +172,29 @@ async function main() {
   );
   if (command === 'demo') {
     const { demo } = await import('./test/demo.mjs');
-    return demo(options.release);
+    return demo(options.release, options.registry);
+  }
+  if (command === 'registry') {
+    assert(options.registry && (!options.routes || options.config), usage);
+    const { registry } = await import('./registry.mjs');
+    log(await registry(options));
+    return;
   }
   assert(options.config, usage);
+  if (command === 'plan') {
+    assert(options.out, usage);
+    const { writePlan } = await import('./plan.mjs');
+    await writePlan(options.config, options.out);
+    return log(
+      'Popcateum Core and two Warp Route plans written locally. No transaction sent.',
+    );
+  }
   const config = await loadConfig(options.config);
+  if (command === 'publish') {
+    assert(config.chains.has(options.chain), usage);
+    const { publish } = await import('./public-checkpoints.mjs');
+    return publish(config, options);
+  }
   if (command === 'proof') {
     const { claim } = await import('./proof.mjs');
     assert(config.chains.has(options.chain) && options.tx, usage);

@@ -1,5 +1,7 @@
 # PopBridge 노드 · Hyperlane Rust
 
+[자체 운영과 공식 Registry 등록](REGISTRY.md) · [외부 Relayer용 공개 체크포인트](PUBLIC-CHECKPOINTS.md)
+
 이 디렉터리는 [Hyperlane 40c2db3](https://github.com/hyperlane-xyz/hyperlane-monorepo/tree/40c2db375ed233c7dc15fee0d4461d94ea211618)의 [Validator](../../rust/main/agents/validator)와 [Relayer](../../rust/main/agents/relayer)를 빌드하고 운영한다. 현재 검증 범위는 로컬 EVM 두 개와 MessageId Multisig ISM이다. 공개망 배포, 외부 감사, Poprysm 검증자 자동 등록은 완료하지 않았다. 실자산을 보내지 말 것.
 
 이전 [Node.js 실험판](../README.md)과 지갑 UI는 커밋 `8e930340f`에 보관했다. 이전 명령어와 파일도 그대로 사용할 수 있다. 두 구현의 배포 정보, 라우터, 메시지, 피어 프로토콜과 DB는 서로 호환되지 않는다. 기존 지갑 UI는 이 버전의 Warp Route에 아직 연결되지 않았다.
@@ -12,7 +14,7 @@
 npm ci --prefix popcateum
 rustup toolchain install 1.90.0
 ./popbridge build
-node --test popcateum/hyperlane/test/node.test.mjs
+npm run test:hyperlane --prefix popcateum
 ./popbridge demo
 ```
 
@@ -28,7 +30,9 @@ node --test popcateum/hyperlane/test/node.test.mjs
 
 ## 2. 운영자별 준비
 
-양쪽 체인에 Hyperlane Core와 서로 등록된 Warp Route가 필요하다. 이 버전은 EVM의 직접 연결된 MerkleTreeHook 및 MessageId Multisig ISM 유형 5를 지원한다. 토큰별 컨트랙트는 [HypNative](../../solidity/contracts/token/HypNative.sol), [HypERC20](../../solidity/contracts/token/HypERC20.sol), [HypERC20Collateral](../../solidity/contracts/token/HypERC20Collateral.sol)을 사용한다. 새 토큰의 양방향 경로를 `routes`에 추가하면 같은 검증자와 Relayer를 공유한다. 새로 허용한 기존 경로의 과거 미처리 메시지는 별도 확인한다.
+양쪽 체인에 Hyperlane Core와 서로 등록된 Warp Route가 필요하다. 수신 라우터는 MessageId Multisig ISM 유형 5를 사용한다. 발신 검사는 라우터별 훅과 Mailbox의 기본·필수 훅을 따라가며 기본 훅 래퍼, 도메인 폴백, 정적 집계 구성에서도 지정한 MerkleTreeHook이 한 번 실행되는지 확인한다. 미지원 훅과 순환 경로는 거부한다.
+
+토큰별 컨트랙트는 [HypNative](../../solidity/contracts/token/HypNative.sol), [HypERC20](../../solidity/contracts/token/HypERC20.sol), [HypERC20Collateral](../../solidity/contracts/token/HypERC20Collateral.sol)을 사용한다. 새 토큰의 양방향 경로를 `routes`에 추가하면 같은 검증자와 Relayer를 공유한다. 새로 허용한 기존 경로의 과거 미처리 메시지는 별도 확인한다.
 
 ```sh
 mkdir -p popcateum/.local/operator
@@ -37,6 +41,8 @@ cp popcateum/hyperlane/node.example.json popcateum/.local/operator/node.json
 ```
 
 [설정 예제](node.example.json)의 `REPLACE_` 값을 배포 결과와 대조해서 교체한다. `state`와 `peers`는 설정 파일 기준 상대 경로다. 두 체인의 블록 시간과 정족수는 예시다.
+
+`owner`는 해당 체인의 모든 지정 라우터를 관리하는 공개 주소이며 Popcateum에서는 Mailbox 소유자와도 일치해야 한다. Ethereum의 공용 Mailbox 소유권에는 영향을 주지 않는다. 신규 등록에서 두 체인의 소유자 주소가 모두 필요하다. 예전 설정으로 노드만 실행할 때는 이 필드를 생략할 수 있다.
 
 | 설정                        | 입력 기준                                                                                                      |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------- |
@@ -107,7 +113,7 @@ CFG=popcateum/.local/operator/node.json
 
 `"sponsoredMessages": "all-on-listed-routes"`는 등록한 경로에서 요청된 **모든** 메시지를 대납한다. 테스트에서만 사용한다. `gasLimit`은 건별 추정 가스량 제한이며 일일 예산, 가스 단가, 사용자별 요청 횟수는 제한하지 않는다. 이전 실험판의 예산 정책과 전송별 `sponsored` 필드는 Warp Route로 이전하지 않았다. 설정은 시작 시 읽는다. 승인 목록 변경 시 과거 메시지 재인덱싱 여부 및 처리 중인 건을 확인한다.
 
-**IGP**. 가격과 목적지 가스 정책을 설정한 Interchain Gas Paymaster와 결제 훅이 있는 경우에만 `mode`를 `igp`로 바꾸고 `sponsoredMessages`를 제거한다. 원본 `onChainFeeQuoting` 정책의 `1/1`은 견적 전액을 뜻한다. 로컬 데모는 IGP 유료 경로를 검증하지 않는다.
+**IGP**. 가격과 목적지 가스 정책을 설정한 Interchain Gas Paymaster와 결제 훅이 있는 경우에만 `mode`를 `igp`로 바꾸고 `sponsoredMessages`를 제거한다. 각 발신 경로에서 지정한 IGP가 정확히 한 번 호출되어야 한다. 원본 `onChainFeeQuoting` 정책의 `1/1`은 견적 전액을 뜻한다. 유료 경로에는 별도의 종단 간 검증이 필요하다.
 
 ## 4. 운영 범위
 

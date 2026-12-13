@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=../schema.json
+blocks:
+  confirmations: 3
+  estimateBlockTime: 6
+chainId: 1213
+displayName: Popcateum
+domainId: 1213
+name: popcateum
+nativeToken:
+  decimals: 18
+  name: Popcateum
+  symbol: POP
+protocol: ethereum
+rpcUrls:
+  - http: https://dataseed.popcateum.org
+technicalStack: other

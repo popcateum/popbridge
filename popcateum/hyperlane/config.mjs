@@ -12,6 +12,7 @@ import {
   zeroPadValue,
   solidityPacked,
 } from 'ethers';
+import { dispatchChecker } from './hooks.mjs';
 
 export const pad = (address) => zeroPadValue(address, 32).toLowerCase();
 export const checkpointDir = (chain, address) =>
@@ -52,7 +53,7 @@ function signer(name, env) {
   }
 }
 
-const core = [
+export const core = [
   'mailbox',
   'merkleTreeHook',
   'validatorAnnounce',
@@ -103,8 +104,19 @@ export async function loadConfig(filename) {
       Number.isFinite(blockTime) && blockTime > 0,
       'Expected blockTime in seconds',
     );
+    // Hyperlane's Rust config requires an address even on chains without
+    // an IGP. Only an explicit null can opt out, never a missing field.
     const contracts = Object.fromEntries(
-      core.map((k) => [k, address(entry[k])]),
+      core.map((k) => [
+        k,
+        k === 'interchainGasPaymaster' && entry[k] === null
+          ? null
+          : address(entry[k]),
+      ]),
+    );
+    assert(
+      contracts.interchainGasPaymaster || cfg.relayer?.mode !== 'igp',
+      'IGP billing requires an InterchainGasPaymaster on every origin',
     );
     assert(
       new Set(Object.values(contracts)).size === core.length,
@@ -126,6 +138,7 @@ export async function loadConfig(filename) {
       blockTime,
       reorgPeriod,
       rpcEnv,
+      owner: entry.owner === undefined ? undefined : address(entry.owner),
       validators: members,
       threshold,
       validator,
@@ -188,7 +201,7 @@ function agentChain(chain) {
     protocol: 'ethereum',
     rpcConsensusType: 'single',
     rpcUrls: [],
-    ...Object.fromEntries(core.map((k) => [k, chain[k]])),
+    ...Object.fromEntries(core.map((k) => [k, chain[k] ?? ZeroAddress])),
     blocks: { estimateBlockTime: blockTime, reorgPeriod },
     index: { from: startBlock, interval: Math.min(5, blockTime) },
   };
@@ -257,6 +270,7 @@ export function plans(config, role, selected, env = process.env) {
     );
     const secrets = {};
     for (const c of config.chains.values()) {
+      assert(relay.mode !== 'igp' || c.interchainGasPaymaster, 'Missing IGP');
       const wallet = signer(relay.keyEnvs[c.name], env);
       assert(
         ![...config.chains.values()].some((chain) =>
@@ -340,12 +354,15 @@ export async function preflight(config, names) {
         (await provider.getBlockNumber()) >= c.startBlock,
         'start block ahead of head',
       );
-      for (const k of core)
+      for (const k of core) {
+        if (k === 'interchainGasPaymaster' && c[k] === null) continue;
         assert((await provider.getCode(c[k])) !== '0x', `missing ${k}`);
+      }
       const mailbox = new Contract(
         c.mailbox,
         [
           'function localDomain() view returns(uint32)',
+          'function owner() view returns(address)',
           'function defaultHook() view returns(address)',
           'function requiredHook() view returns(address)',
           'function recipientIsm(address) view returns(address)',
@@ -357,12 +374,21 @@ export async function preflight(config, names) {
         BigInt(c.domainId),
         'domain mismatch',
       );
-      assert(
-        [await mailbox.defaultHook(), await mailbox.requiredHook()].includes(
-          c.merkleTreeHook,
-        ),
-        'hook not attached to mailbox',
+      // The Ethereum Mailbox belongs to the canonical deployment. Only our
+      // routers there use the operator's owner address.
+      if (c.owner && c.name === 'popcateum')
+        assert.equal(
+          await mailbox.owner(),
+          c.owner,
+          'Popcateum Mailbox owner mismatch',
+        );
+      const checkDispatch = await dispatchChecker(
+        c,
+        mailbox,
+        config.relayer?.mode === 'igp',
       );
+      if (!config.routes.some((route) => route.origin === name))
+        await checkDispatch();
       for (const k of ['validatorAnnounce', 'merkleTreeHook']) {
         const client = new Contract(
           c[k],
@@ -383,6 +409,8 @@ export async function preflight(config, names) {
           source ? r.sender : r.recipient,
           [
             'function mailbox() view returns(address)',
+            'function hook() view returns(address)',
+            'function owner() view returns(address)',
             'function routers(uint32) view returns(bytes32)',
           ],
           provider,
@@ -392,12 +420,16 @@ export async function preflight(config, names) {
           c.mailbox,
           'router mailbox mismatch',
         );
+        if (c.owner)
+          assert.equal(await router.owner(), c.owner, 'router owner mismatch');
         assert.equal(
           await router.routers(other.domainId),
           pad(source ? r.recipient : r.sender),
           'remote router mismatch',
         );
-        if (!source) {
+        if (source) {
+          await checkDispatch(other.domainId, await router.hook());
+        } else {
           const ism = new Contract(
             await mailbox.recipientIsm(r.recipient),
             [

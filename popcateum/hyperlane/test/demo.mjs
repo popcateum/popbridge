@@ -19,7 +19,7 @@ import { compile, deploy, enroll, mined } from './contracts.mjs';
 const cli = fileURLToPath(new URL('../cli.mjs', import.meta.url));
 const require = createRequire(import.meta.url);
 const basicEnv = { PATH: process.env.PATH, HOME: process.env.HOME };
-async function port() {
+export async function port() {
   const s = createServer();
   s.listen(0, '127.0.0.1');
   await once(s, 'listening');

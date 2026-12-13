@@ -7,12 +7,15 @@ import { access, lstat, mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createIdentity, loadIdentity } from '../lib/peer-identity.mjs';
-import { loadConfig, plans, preflight } from './config.mjs';
+import { loadConfig, loadRpcConfig, plans, preflight } from './config.mjs';
+import { withRpc, rpcStatus } from './rpc-pool.mjs';
 import { startPeers } from './checkpoints.mjs';
 
 const usage = `PopBridge • Hyperlane Rust agents
   ./popbridge build [--release]
   ./popbridge peer-init --dir <new-directory>
+  ./popbridge rpc-check --config <node.json> --chain <chain>
+  ./popbridge rpc-status --config <node.json> [--month YYYY-MM]
   ./popbridge check --config <node.json>
   ./popbridge plan --config <node.json> --out <new-directory>
   ./popbridge registry --registry <checkout> [--config <node.json> [--routes <routes.json>]] [--write]
@@ -137,6 +140,8 @@ async function main() {
   const allowed = {
     'peer-init': ['dir'],
     check: ['config'],
+    'rpc-check': ['config', 'chain'],
+    'rpc-status': ['config', 'month'],
     plan: ['config', 'out'],
     registry: ['registry', 'config', 'routes', 'write'],
     publish: ['config', 'chain', 'once', 'announce'],
@@ -189,7 +194,38 @@ async function main() {
       'Popcateum Core and two Warp Route plans written locally. No transaction sent.',
     );
   }
+  if (command === 'rpc-status' || command === 'rpc-check') {
+    const check = command === 'rpc-check';
+    if (check) assert(options.chain, usage);
+    const config = await loadRpcConfig(options.config, options.chain);
+    if (check)
+      await withRpc(
+        config,
+        [options.chain],
+        () => log('Verified independent RPCs for', options.chain),
+        { strict: true },
+      );
+    return log(JSON.stringify(await rpcStatus(config, options.month), null, 2));
+  }
   const config = await loadConfig(options.config);
+  const selected = [...config.chains.values()].filter((c) => {
+    if (command === 'publish')
+      return options.announce && c.name === options.chain;
+    if (command === 'validator')
+      return c.validator && (!options.chain || options.chain === c.name);
+    if (command === 'check' || command === 'node')
+      return c.validator || config.relayer;
+    return true;
+  });
+  return withRpc(
+    config,
+    selected.map((c) => c.name),
+    () => run(command, config, options, bin),
+    { strict: command === 'check' },
+  );
+}
+
+async function run(command, config, options, bin) {
   if (command === 'publish') {
     assert(config.chains.has(options.chain), usage);
     const { publish } = await import('./public-checkpoints.mjs');

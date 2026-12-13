@@ -33,7 +33,32 @@
       "chainId": 1,
       "domainId": 1,
       "genesisHash": "0xd4e56740f876aef8c010b86a40d5f56745a118d0906a34e69aec8c0db1cb8fa3",
-      "rpcEnv": "ETH_RPC",
+      "rpcPool": {
+        "archiveAfterBlocks": 128,
+        "historyProvider": "blockpi",
+        "timeoutMs": 6000,
+        "providers": [
+          {
+            "id": "chainnodes",
+            "urlEnv": "ETH_CHAINNODES_RPC",
+            "tariff": "chainnodes",
+            "rps": 20,
+            "maxBlocks": 2000,
+            "alertPercent": [70, 85, 95, 100]
+          },
+          {
+            "id": "blockpi",
+            "urlEnv": "ETH_BLOCKPI_RPC",
+            "tariff": "blockpi",
+            "archiveMode": true,
+            "rps": 15,
+            "ruPerSecond": 380,
+            "maxBlocks": 2000,
+            "alertPercent": [70, 85, 95, 100],
+            "alertUsd": 10
+          }
+        ]
+      },
       "startBlock": 18422581,
       "blockTime": 12,
       "reorgPeriod": "REPLACE_ETH_CONFIRMATIONS",

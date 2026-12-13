@@ -42,6 +42,10 @@ git -C "$REG" status --short --untracked-files=all
 
 ## 2. 배포 설정 만들기
 
+[Foundry·viem 배포 프로젝트](../deploy/README.md)로 직접 배포할 수 있다. 해당 경로의 `verify`가 끝나면 `CFG=popcateum/.local/mainnet/deployments/node.json`과 `ROUTES=popcateum/.local/mainnet/deployments/routes.json`을 사용한다. 이 절의 Hyperlane CLI 배포와 4절의 예제 복사는 생략한다.
+
+### Hyperlane CLI로 배포하는 경우
+
 ```sh
 CFG=popcateum/.local/operator/node.json
 mkdir -p popcateum/.local/operator
@@ -63,7 +67,7 @@ cp -n popcateum/hyperlane/node.example.json "$CFG"
 
 ## 3. 자체 운영과 수수료
 
-[노드 운영 가이드](README.md)에 따라 실제 주소와 검증자 순서, 운영자별 키 환경 변수 이름, 피어 인증서와 자체 RPC를 설정한다. `./popbridge check --config "$CFG"`는 설정한 역할에 필요한 서명 키와 RPC를 확인한다. 반면 Registry 파일 검증은 양쪽 운영 RPC가 필요하고 서명 키는 읽지 않는다.
+[노드 운영 가이드](README.md)와 [Chainnodes·BlockPI 연동 가이드](RPC.md)에 따라 실제 주소와 검증자 순서, 운영자별 키 환경 변수 이름, 피어 인증서와 자체 RPC를 설정한다. `./popbridge check --config "$CFG"`는 설정한 역할에 필요한 서명 키와 RPC를 확인한다. 반면 Registry 파일 검증은 양쪽 운영 RPC가 필요하고 서명 키는 읽지 않는다.
 
 - 초기 Popcateum 설정의 `interchainGasPaymaster: null`은 IGP 미배포를 명시한다. Rust 입력에서는 해당 항목에만 영 주소를 쓰고 가스 납부 인덱싱을 끈다. 이 주소는 Registry로 내보내지 않는다.
 - Ethereum에서 Popcateum(도메인 1213)으로 보내는 기본 경로는 2026-12-13 조회 시 Merkle 훅으로 폴백했다. 이 경로에는 IGP가 없었다. 출발 가스는 사용자가 지불하고, 목적지 가스는 직접 수령 지갑 또는 승인한 메시지의 릴레이어가 지불한다. POP과 ETH의 교환 비율을 가정하지 않는다.

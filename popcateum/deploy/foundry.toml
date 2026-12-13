@@ -1,0 +1,25 @@
+[profile.default]
+src = "src"
+test = "test"
+out = "out"
+libs = ["../node_modules"]
+auto_detect_remappings = false
+allow_paths = ["../../solidity/contracts", "../node_modules"]
+remappings = [
+    "@hyperlane/=../../solidity/contracts/",
+    "@openzeppelin/contracts/=../node_modules/@openzeppelin/contracts/",
+    "@openzeppelin/contracts-upgradeable/=../node_modules/@openzeppelin/contracts-upgradeable/"
+]
+solc_version = "0.8.33"
+evm_version = "paris"
+optimizer = true
+optimizer_runs = 200
+bytecode_hash = "ipfs"
+
+[profile.fork]
+test = "fork"
+fs_permissions = [{ access = "read", path = "../hyperlane/node.example.json" }]
+
+[rpc_endpoints]
+popcateum = "${POP_RPC}"
+ethereum = "${ETH_CHAINNODES_RPC}"

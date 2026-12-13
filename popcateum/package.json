@@ -16,15 +16,22 @@
     "peer:init": "node scripts/peer-init.mjs",
     "test:p2p": "npm run contracts && node --test test/peer-*.test.mjs test/p2p-processes.test.mjs",
     "test:hyperlane": "node --test hyperlane/test/*.test.mjs",
-    "test:browser": "playwright test --config browser/playwright.config.mjs"
+    "test:browser": "playwright test --config browser/playwright.config.mjs",
+    "bridge:forge": "node deploy/scripts/forge.mjs",
+    "bridge:build": "npm run bridge:forge -- build",
+    "bridge": "node deploy/scripts/cli.mjs",
+    "test:deploy": "npm run bridge:forge -- test && node --test deploy/test/*.test.mjs",
+    "test:deploy:fork": "node deploy/fork/run.mjs"
   },
   "dependencies": {
     "ajv": "8.20.0",
     "ethers": "6.17.0",
+    "viem": "2.58.13",
     "yaml": "2.9.1"
   },
   "devDependencies": {
     "@foundry-rs/anvil": "1.7.1",
+    "@foundry-rs/forge": "1.7.1",
     "@openzeppelin/contracts": "4.9.6",
     "@openzeppelin/contracts-upgradeable": "4.9.6",
     "@playwright/test": "1.65.0",

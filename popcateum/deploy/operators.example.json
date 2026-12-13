@@ -1,0 +1,28 @@
+{
+  "popcateum": {
+    "deployer": "REPLACE_POP_DEPLOYER_ADDRESS",
+    "owner": "REPLACE_POP_OWNER_ADDRESS",
+    "validators": [
+      "REPLACE_POP_SIGNER_A",
+      "REPLACE_POP_SIGNER_B",
+      "REPLACE_POP_SIGNER_C"
+    ],
+    "threshold": 2,
+    "reorgPeriod": 64,
+    "confirmations": 3,
+    "maxTxFeeWei": "REPLACE_POP_FEE_CEILING_IN_WEI"
+  },
+  "ethereum": {
+    "deployer": "REPLACE_ETH_DEPLOYER_ADDRESS",
+    "owner": "REPLACE_ETH_OWNER_ADDRESS",
+    "validators": [
+      "REPLACE_ETH_SIGNER_A",
+      "REPLACE_ETH_SIGNER_B",
+      "REPLACE_ETH_SIGNER_C"
+    ],
+    "threshold": 2,
+    "reorgPeriod": 64,
+    "confirmations": 12,
+    "maxTxFeeWei": "REPLACE_ETH_FEE_CEILING_IN_WEI"
+  }
+}

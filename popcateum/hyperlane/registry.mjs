@@ -15,6 +15,7 @@ import { Contract, JsonRpcProvider, ZeroAddress, getAddress } from 'ethers';
 import { parse, stringify } from 'yaml';
 import { core, loadConfig, preflight } from './config.mjs';
 import { dispatchChecker } from './hooks.mjs';
+import { withRpc } from './rpc-pool.mjs';
 import { warpFiles } from './warp-registry.mjs';
 
 const warpDir = 'deployments/warp_routes';
@@ -334,10 +335,12 @@ export async function registry(options) {
   await publicChecks(pop, eth, config);
   const files = new Map([[chainDir + '/logo.svg', await template('logo.svg')]]);
   if (config) {
-    const deployed = await deploymentFiles(config, metadata, routes, {
-      popcateum: metadata.nativeToken,
-      ethereum: existing.ethereum.nativeToken,
-    });
+    const deployed = await withRpc(config, config.chains.keys(), () =>
+      deploymentFiles(config, metadata, routes, {
+        popcateum: metadata.nativeToken,
+        ethereum: existing.ethereum.nativeToken,
+      }),
+    );
     for (const [path, content] of deployed) files.set(path, content);
   } else files.set(chainDir + '/metadata.yaml', schemaComment + yaml(metadata));
   const scope = config

@@ -18,7 +18,7 @@
 
 ## 최초 서명과 온체인 공지
 
-`--once --announce`는 실제로 공개 S3에 쓰며 저장 비용과 요청 비용이 발생한다. 대상 버킷과 URI의 소유권을 확인한 뒤 해당 체인의 `validator.keyEnv` 및 `rpcEnv`가 가리키는 값으로 실행한다.
+`--once --announce`는 실제로 공개 S3에 쓰며 저장 비용과 요청 비용이 발생한다. 대상 버킷과 URI의 소유권을 확인한 뒤 해당 체인의 `validator.keyEnv`와 [RPC 설정](RPC.md)의 `rpcEnv` 또는 `rpcPool`이 가리키는 값으로 실행한다.
 
 ```sh
 export AWS_PROFILE=popbridge-public

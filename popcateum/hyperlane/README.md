@@ -1,6 +1,6 @@
 # PopBridge 노드 · Hyperlane Rust
 
-[자체 운영과 공식 Registry 등록](REGISTRY.md) · [외부 Relayer용 공개 체크포인트](PUBLIC-CHECKPOINTS.md)
+[Foundry·viem 컨트랙트 배포](../deploy/README.md) · [Chainnodes·BlockPI 운영 및 요금 알림](RPC.md) · [자체 운영과 공식 Registry 등록](REGISTRY.md) · [외부 Relayer용 공개 체크포인트](PUBLIC-CHECKPOINTS.md)
 
 이 디렉터리는 [Hyperlane 40c2db3](https://github.com/hyperlane-xyz/hyperlane-monorepo/tree/40c2db375ed233c7dc15fee0d4461d94ea211618)의 [Validator](../../rust/main/agents/validator)와 [Relayer](../../rust/main/agents/relayer)를 빌드하고 운영한다. 현재 검증 범위는 로컬 EVM 두 개와 MessageId Multisig ISM이다. 공개망 배포, 외부 감사, Poprysm 검증자 자동 등록은 완료하지 않았다. 실자산을 보내지 말 것.
 
@@ -30,6 +30,8 @@ npm run test:hyperlane --prefix popcateum
 
 ## 2. 운영자별 준비
 
+새로 배포할 때는 [컨트랙트 프로젝트](../deploy/README.md)의 절차에 따라 양쪽 라우터를 연결하고 검증한다. 검증 후에는 아래 예제 대신 생성된 `popcateum/.local/mainnet/deployments/node.json`을 운영 디렉터리로 복사해 사용한다. mTLS를 사용하면 해당 사본에 `"peers": "./p2p/peers.json"`을 추가한다.
+
 양쪽 체인에 Hyperlane Core와 서로 등록된 Warp Route가 필요하다. 수신 라우터는 MessageId Multisig ISM 유형 5를 사용한다. 발신 검사는 라우터별 훅과 Mailbox의 기본·필수 훅을 따라가며 기본 훅 래퍼, 도메인 폴백, 정적 집계 구성에서도 지정한 MerkleTreeHook이 한 번 실행되는지 확인한다. 미지원 훅과 순환 경로는 거부한다.
 
 토큰별 컨트랙트는 [HypNative](../../solidity/contracts/token/HypNative.sol), [HypERC20](../../solidity/contracts/token/HypERC20.sol), [HypERC20Collateral](../../solidity/contracts/token/HypERC20Collateral.sol)을 사용한다. 새 토큰의 양방향 경로를 `routes`에 추가하면 같은 검증자와 Relayer를 공유한다. 새로 허용한 기존 경로의 과거 미처리 메시지는 별도 확인한다.
@@ -44,16 +46,17 @@ cp popcateum/hyperlane/node.example.json popcateum/.local/operator/node.json
 
 `owner`는 해당 체인의 모든 지정 라우터를 관리하는 공개 주소이며 Popcateum에서는 Mailbox 소유자와도 일치해야 한다. Ethereum의 공용 Mailbox 소유권에는 영향을 주지 않는다. 신규 등록에서 두 체인의 소유자 주소가 모두 필요하다. 예전 설정으로 노드만 실행할 때는 이 필드를 생략할 수 있다.
 
-| 설정                        | 입력 기준                                                                                                      |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `chainId`, `domainId`       | EVM 체인 ID와 Mailbox의 도메인을 각각 확인                                                                     |
-| `genesisHash`, `startBlock` | 블록 0의 해시와 Mailbox 배포 블록 번호                                                                         |
-| `blockTime`, `reorgPeriod`  | 평균 블록 시간(초)과 서명 전 기다리는 블록 수. 양수로 설정. 블록 수 기반 대기는 비콘 최종성 증명이 아님        |
-| `validators`, `threshold`   | 그 체인에서 출발한 메시지를 검증하는 **도착 체인의 ISM**과 동일한 주소 순서와 정족수                           |
-| `validator.keyEnv`          | 해당 체인의 체크포인트 서명 키를 담은 환경 변수 이름. 최초 ValidatorAnnounce 공지에 쓸 해당 체인의 가스비 필요 |
-| `rpcEnv`                    | 운영자가 신뢰하는 HTTP(S) RPC 하나의 환경 변수 이름. 로컬 외에는 HTTPS 권장                                    |
-| `routes`                    | 방향마다 출발 라우터 주소 `sender`와 도착 라우터 주소 `recipient`. 사용자의 지갑 주소와 구분                   |
-| `metricsPort`               | 서로 다른 로컬 포트. `http://127.0.0.1:<port>/metrics`로 확인                                                  |
+| 설정                        | 입력 기준                                                                                                                                                 |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `chainId`, `domainId`       | EVM 체인 ID와 Mailbox의 도메인을 각각 확인                                                                                                                |
+| `genesisHash`, `startBlock` | 블록 0의 해시와 Mailbox 배포 블록 번호                                                                                                                    |
+| `blockTime`, `reorgPeriod`  | 평균 블록 시간(초)과 서명 전 기다리는 블록 수. 양수로 설정. 블록 수 기반 대기는 비콘 최종성 증명이 아님                                                   |
+| `validators`, `threshold`   | 그 체인에서 출발한 메시지를 검증하는 **도착 체인의 ISM**과 동일한 주소 순서와 정족수                                                                      |
+| `validator.keyEnv`          | 해당 체인의 체크포인트 서명 키를 담은 환경 변수 이름. 최초 ValidatorAnnounce 공지에 쓸 해당 체인의 가스비 필요                                            |
+| `rpcEnv`                    | 단일 HTTP(S) RPC 환경 변수 이름. 자체 gpop 연결에 사용                                                                                                    |
+| `rpcPool`                   | [두 제공자의 검증과 자동 전환](RPC.md). 같은 체인의 `rpcEnv`와 함께 사용하지 않는다. Ethereum 예시는 `ETH_CHAINNODES_RPC`와 `ETH_BLOCKPI_RPC`를 사용한다. |
+| `routes`                    | 방향마다 출발 라우터 주소 `sender`와 도착 라우터 주소 `recipient`. 사용자의 지갑 주소와 구분                                                              |
+| `metricsPort`               | 서로 다른 로컬 포트. `http://127.0.0.1:<port>/metrics`로 확인                                                                                             |
 
 키는 `0x` 접두사가 있는 32바이트 값으로 서비스 환경에서 주입한다. 비밀값은 설정 파일, 명령줄, 저장소에 기록하지 않는다. 런처는 역할에 필요한 변수만 자식에게 전달한다. 같은 호스트의 환경 접근 권한을 제한하고 독립 운영자마다 별도 계정과 키를 사용한다.
 

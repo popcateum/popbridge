@@ -12,6 +12,7 @@ import {
   zeroPadValue,
   solidityPacked,
 } from 'ethers';
+import { rpcSettings } from './rpc-pool.mjs';
 import { dispatchChecker } from './hooks.mjs';
 
 export const pad = (address) => zeroPadValue(address, 32).toLowerCase();
@@ -59,6 +60,61 @@ export const core = [
   'validatorAnnounce',
   'interchainGasPaymaster',
 ];
+function usageOptions(cfg, file) {
+  const dir = cfg.rpcUsageDir ?? cfg.state;
+  assert(typeof dir === 'string' && dir, 'Missing RPC usage directory');
+  return {
+    rpcUsageDir: resolve(dirname(file), dir),
+    rpcAlertEnv: cfg.rpcAlertEnv,
+  };
+}
+
+// Read-only diagnostics also work before the routers and signers exist.
+export async function loadRpcConfig(filename, selected) {
+  const file = resolve(filename);
+  const cfg = JSON.parse(await readFile(file, 'utf8'));
+  assert(
+    cfg.version === 1 && Array.isArray(cfg.chains),
+    'Expected node config',
+  );
+  const chains = new Map();
+  for (const entry of cfg.chains) {
+    const {
+      name,
+      chainId,
+      genesisHash,
+      startBlock,
+      merkleTreeHook,
+      reorgPeriod,
+    } = entry;
+    if (selected && name !== selected) continue;
+    if (entry.rpcPool === undefined) continue;
+    assert(
+      typeof name === 'string' &&
+        /^[a-z][a-z0-9]{0,39}$/.test(name) &&
+        !chains.has(name),
+      'Invalid chain name',
+    );
+    if (selected) {
+      number(chainId, 'chainId', 1, Number.MAX_SAFE_INTEGER);
+      number(startBlock, 'startBlock', 0);
+      assert(isHexString(genesisHash, 32), 'Expected genesis hash');
+      address(merkleTreeHook);
+    }
+    chains.set(name, {
+      name,
+      chainId,
+      genesisHash: genesisHash?.toLowerCase(),
+      startBlock,
+      merkleTreeHook,
+      reorgPeriod,
+      rpcPool: rpcSettings(entry),
+    });
+  }
+  assert(chains.size, 'No matching rpcPool configured');
+  return { chains, ...usageOptions(cfg, file) };
+}
+
 export async function loadConfig(filename) {
   const file = resolve(filename);
   const cfg = JSON.parse(await readFile(file, 'utf8'));
@@ -138,6 +194,7 @@ export async function loadConfig(filename) {
       blockTime,
       reorgPeriod,
       rpcEnv,
+      rpcPool: rpcSettings(entry),
       owner: entry.owner === undefined ? undefined : address(entry.owner),
       validators: members,
       threshold,
@@ -172,10 +229,22 @@ export async function loadConfig(filename) {
     ];
   });
   const networkId = id(JSON.stringify(['popbridge/hyperlane/1', scope]));
-  return { state, peers, chains, routes, networkId, relayer: cfg.relayer };
+  return {
+    state,
+    peers,
+    chains,
+    routes,
+    networkId,
+    relayer: cfg.relayer,
+    ...usageOptions(cfg, file),
+  };
 }
 
 export function rpcUrl(chain, env = process.env) {
+  if (chain.rpcPool) {
+    assert(chain.rpcRuntime, 'RPC pool must be running');
+    return chain.rpcRuntime.url;
+  }
   const value = secret(chain.rpcEnv, env);
   let parsed;
   try {
@@ -222,10 +291,17 @@ export function plans(config, role, selected, env = process.env) {
     const metadata = {};
     for (const c of chains) {
       metadata[c.name] = agentChain(c);
-      secrets[`HYP_CHAINS_${c.name.toUpperCase()}_CUSTOMRPCURLS`] = rpcUrl(
-        c,
-        env,
-      );
+      const key = `HYP_CHAINS_${c.name.toUpperCase()}_CUSTOMRPCURLS`;
+      if (c.rpcPool && kind === 'validator') {
+        // Hyperlane majority = ceil(2N/3). 'quorum' would accept 1 of 2!
+        const votes = c.rpcRuntime?.votes;
+        assert(
+          votes?.length === 2 && new Set(votes).size === 2,
+          'Expected independent RPC votes',
+        );
+        metadata[c.name].rpcConsensusType = 'majority';
+        secrets[key] = votes.join(',');
+      } else secrets[key] = rpcUrl(c, env);
     }
     agents.push({
       kind,

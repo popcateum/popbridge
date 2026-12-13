@@ -383,7 +383,12 @@ impl FromRawConf<RawValidatorSettings> for ValidatorSettings {
             origin_chain.domain_type(),
             HyperlaneDomainType::Mainnet | HyperlaneDomainType::Testnet
         );
-        let (websocket_url, api_url) = explorer_endpoints(public_domain, websocket_url, api_url);
+        // A private PopBridge deployment can use a known chain (e.g. Ethereum)
+        // with a different Mailbox. Only index its explicitly configured RPC.
+        let use_public_explorer =
+            public_domain && std::env::var("POPBRIDGE_NODE").as_deref() != Ok("1");
+        let (websocket_url, api_url) =
+            explorer_endpoints(use_public_explorer, websocket_url, api_url);
         if !allow_rpc_indexing_fallback && api_url.is_none() {
             err.push(
                 cwp.add("allowrpcindexingfallback"),

@@ -1,0 +1,38 @@
+{
+  "networks": [
+    {
+      "key": "pop",
+      "name": "Popcateum",
+      "chainId": 1213,
+      "domain": 1213,
+      "rpcUrl": "https://pop-rpc.example.invalid",
+      "genesisHash": "REPLACE_VERIFIED_POP_GENESIS_HASH",
+      "deployer": "REPLACE_POP_OWNER_ADDRESS",
+      "validators": [
+        "REPLACE_POP_SIGNER_A",
+        "REPLACE_POP_SIGNER_B",
+        "REPLACE_POP_SIGNER_C"
+      ],
+      "threshold": 2,
+      "maxTransfer": "1",
+      "dailyLimit": "5"
+    },
+    {
+      "key": "eth",
+      "name": "Ethereum",
+      "chainId": 1,
+      "domain": 1,
+      "rpcUrl": "https://eth-rpc.example.invalid",
+      "genesisHash": "REPLACE_VERIFIED_ETH_GENESIS_HASH",
+      "deployer": "REPLACE_ETH_OWNER_ADDRESS",
+      "validators": [
+        "REPLACE_ETH_SIGNER_A",
+        "REPLACE_ETH_SIGNER_B",
+        "REPLACE_ETH_SIGNER_C"
+      ],
+      "threshold": 2,
+      "maxTransfer": "0.001",
+      "dailyLimit": "0.005"
+    }
+  ]
+}

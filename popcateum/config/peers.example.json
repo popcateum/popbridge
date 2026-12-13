@@ -1,0 +1,13 @@
+{
+  "key": "node.key",
+  "cert": "node.pem",
+  "listen": { "host": "127.0.0.1", "port": 9400 },
+  "peers": [
+    {
+      "cert": "validator-b.pem",
+      "host": "validator-b.example.invalid",
+      "port": 9400
+    },
+    { "cert": "relay.pem", "host": "relay.example.invalid", "port": 9400 }
+  ]
+}

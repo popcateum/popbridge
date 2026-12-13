@@ -26,7 +26,12 @@ impl Server {
     ///  - custom_routes - additional routes to be served by the server as per the specific agent
     pub fn run_with_custom_router(self: Arc<Self>, router: Router) -> JoinHandle<()> {
         let port = self.listen_port;
-        tracing::info!(port, "starting server on 0.0.0.0");
+        let host = if std::env::var("POPBRIDGE_NODE").as_deref() == Ok("1") {
+            "127.0.0.1"
+        } else {
+            "0.0.0.0"
+        };
+        tracing::info!(port, host, "starting server");
 
         let core_metrics_clone = self.core_metrics.clone();
 
@@ -40,7 +45,7 @@ impl Server {
         tokio::task::Builder::new()
             .name("agent::server")
             .spawn(async move {
-                let url = format!("0.0.0.0:{port}");
+                let url = format!("{host}:{port}");
                 let listener = tokio::net::TcpListener::bind(url)
                     .await
                     .expect("Failed to bind to TCP port");

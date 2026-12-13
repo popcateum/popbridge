@@ -1,0 +1,10 @@
+artifacts/
+web/dist/
+.local/
+test-results/
+playwright-report/
+browser/report/
+*.sqlite*
+*.local.json
+*.pem
+*.key

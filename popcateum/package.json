@@ -1,0 +1,39 @@
+{
+  "name": "@popcateum/popbridge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "contracts": "node lib/compile.mjs",
+    "build:web": "vite build web",
+    "build": "npm run contracts && npm run build:web",
+    "demo": "npm run build && node scripts/demo.mjs",
+    "test": "npm run contracts && node --test test/*.test.mjs web/test/*.test.mjs",
+    "fund:demo": "node scripts/fund-demo.mjs",
+    "start": "node scripts/serve.mjs",
+    "deploy": "node scripts/deploy.mjs",
+    "validator": "node scripts/validator.mjs",
+    "peer:init": "node scripts/peer-init.mjs",
+    "test:p2p": "npm run contracts && node --test test/peer-*.test.mjs test/p2p-processes.test.mjs",
+    "test:browser": "playwright test --config browser/playwright.config.mjs"
+  },
+  "dependencies": {
+    "ethers": "6.17.0"
+  },
+  "devDependencies": {
+    "@foundry-rs/anvil": "1.7.1",
+    "@openzeppelin/contracts": "4.9.6",
+    "@openzeppelin/contracts-upgradeable": "4.9.6",
+    "@playwright/test": "1.65.0",
+    "prettier": "3.9.10",
+    "solc": "0.8.33",
+    "vite": "8.3.7"
+  },
+  "overrides": {
+    "tmp": "0.2.7",
+    "ws": "8.23.0"
+  },
+  "engines": {
+    "node": ">=22.16"
+  }
+}

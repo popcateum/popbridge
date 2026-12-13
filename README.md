@@ -1,3 +1,11 @@
+# PopBridge
+
+[PopBridge Rust agent guide](popcateum/hyperlane/README.md) · [Node configuration](popcateum/hyperlane/node.example.json)
+
+Run `npm ci --prefix popcateum`, `./popbridge build`, then `./popbridge demo` from this directory. The demo uses this checkout's Hyperlane Rust validators, relayer and Warp Routes on two temporary EVM chains. The PopBridge launcher and peer transport use Node.js. This deployment is experimental and has not been audited for live funds.
+
+The [original Node.js prototype and wallet UI](popcateum/README.md), [sponsorship policy](popcateum/docs/SPONSORSHIP.md) and [operator runbook](popcateum/docs/OPERATIONS.md) remain available at `8e930340f`. Keep its contracts and state separate from the Rust node deployment.
+
 # Hyperlane
 
 [![GitHub Actions][gha-badge]][gha] [![codecov](https://codecov.io/gh/hyperlane-xyz/hyperlane-monorepo/branch/main/graph/badge.svg?token=APC7C3Q2GS)](https://codecov.io/gh/hyperlane-xyz/hyperlane-monorepo) [![Foundry][foundry-badge]][foundry] [![License: MIT][license-badge]][license]

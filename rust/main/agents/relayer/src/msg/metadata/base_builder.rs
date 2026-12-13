@@ -433,7 +433,24 @@ impl BaseMetadataBuilder {
         &self,
         validators: &[H256],
     ) -> eyre::Result<Vec<Vec<String>>> {
-        fetch_storage_locations_helper(validators, &self.cache, &*self.origin_validator_announce)
-            .await
+        let mut locations = fetch_storage_locations_helper(
+            validators,
+            &self.cache,
+            &*self.origin_validator_announce,
+        )
+        .await?;
+        // Peer replicas use a deterministic path relative to this operator's private
+        // state directory. Never resolve arbitrary on-chain file paths in this mode.
+        if std::env::var("POPBRIDGE_NODE").as_deref() == Ok("1") {
+            for (validator, entries) in validators.iter().zip(&mut locations) {
+                let expected = format!(
+                    "file://checkpoints/{}/{:#x}",
+                    self.origin_domain.id(),
+                    H160::from(*validator)
+                );
+                entries.retain(|uri| uri == &expected);
+            }
+        }
+        Ok(locations)
     }
 }

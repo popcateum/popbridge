@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd "$(dirname "$0")" && pwd)"
+case "${1:-}" in
+  build)
+    cd "$root/rust/main"
+    # Keep the workspace's pinned compiler, Cargo.lock, and tokio_unstable flags.
+    unset RUSTUP_TOOLCHAIN
+    export CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0
+    # Apple ld 27106 can emit an unaligned string table in large proc macros.
+    # Rust 1.90's Mach-O LLD understands the macOS 26 SDK headers.
+    sdk26=/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk
+    if [[ $(uname -s) == Darwin && $(uname -r) == 27.* && -d $sdk26 && -z ${RUSTFLAGS:-} ]]; then
+      host="$(rustc -vV | awk '/^host:/{print $2}')"
+      lld="$(rustc --print sysroot)/lib/rustlib/$host/bin/gcc-ld/ld64.lld"
+      export SDKROOT="$sdk26" RUSTFLAGS="--cfg tokio_unstable -Clink-arg=-fuse-ld=$lld"
+    fi
+    exec cargo build --locked --bin validator --bin relayer "${@:2}"
+    ;;
+  *)
+    exec node "$root/popcateum/hyperlane/cli.mjs" "$@"
+    ;;
+esac
